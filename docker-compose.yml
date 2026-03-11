@@ -1,0 +1,183 @@
+version: '3.8'
+
+# Grocy + Authentik LDAP SSO Example
+# This example shows a household Grocy instance configured to authenticate via Authentik LDAP
+
+services:
+  # =============================================================================
+  # Grocy - Household Grocery Management
+  # =============================================================================
+  grocy:
+    image: lscr.io/linuxserver/grocy:latest
+    container_name: grocy
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/New_York  # Change to your timezone
+    volumes:
+      # Grocy data directory (database, images, etc.)
+      - ./data/grocy:/config
+
+      # Mount custom config.php with LDAP settings
+      # IMPORTANT: Create config.php from template before first run
+      - ./config/grocy-config.php:/config/data/config.php:ro
+    ports:
+      - "9283:80"  # Grocy web interface
+    restart: unless-stopped
+    networks:
+      - grocy-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:80 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # =============================================================================
+  # Authentik LDAP Outpost (Optional - if running standalone)
+  # =============================================================================
+  # Uncomment this section if you want to run the LDAP outpost in the same
+  # Docker Compose stack. Otherwise, use your existing Authentik installation.
+
+  # authentik-ldap:
+  #   image: ghcr.io/goauthentik/ldap:latest
+  #   container_name: authentik-ldap-outpost
+  #   environment:
+  #     # Authentik server connection
+  #     AUTHENTIK_HOST: https://authentik.yourdomain.com
+  #     AUTHENTIK_TOKEN: your-outpost-token-here
+  #
+  #     # LDAP server settings
+  #     AUTHENTIK_INSECURE: "false"  # Set to "true" for self-signed certs (dev only)
+  #
+  #     # Optional: Custom LDAP ports
+  #     # AUTHENTIK_LDAP_PORT: 3389
+  #     # AUTHENTIK_LDAPS_PORT: 6636
+  #   ports:
+  #     - "389:3389"   # LDAP (plaintext/STARTTLS)
+  #     - "636:6636"   # LDAPS (SSL/TLS)
+  #   restart: unless-stopped
+  #   networks:
+  #     - grocy-net
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "nc -z localhost 3389 || exit 1"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 10s
+
+networks:
+  grocy-net:
+    driver: bridge
+    # For connecting to external Authentik LDAP outpost, you may need:
+    # external: true
+    # name: authentik_network
+
+# =============================================================================
+# CONFIGURATION NOTES
+# =============================================================================
+#
+# 1. BEFORE FIRST RUN:
+#    - Copy config/grocy-config.php.example to config/grocy-config.php
+#    - Edit config/grocy-config.php and replace all {{ PLACEHOLDERS }}
+#    - Set LDAP connection details (host, port, bind DN, password)
+#
+# 2. AUTHENTIK LDAP CONNECTION:
+#
+#    Option A: External Authentik Instance
+#    - Set AUTHENTIK_LDAP_HOST to your Authentik server hostname/IP
+#    - Ensure network connectivity (firewall rules, DNS)
+#    - May need to join an external Docker network or use host networking
+#
+#    Option B: Standalone LDAP Outpost (uncomment authentik-ldap service)
+#    - Set AUTHENTIK_HOST to your Authentik server URL
+#    - Get outpost token from Authentik: System → Outposts → [Outpost] → View Token
+#    - LDAP will be accessible at: ldap://authentik-ldap:3389
+#
+# 3. NETWORK CONFIGURATION:
+#
+#    Same Docker Network (recommended):
+#    - AUTHENTIK_LDAP_HOST: authentik-ldap (container name)
+#    - AUTHENTIK_LDAP_PORT: 3389 (container port)
+#
+#    External/LXC/VM:
+#    - AUTHENTIK_LDAP_HOST: 192.168.1.100 (IP address or hostname)
+#    - AUTHENTIK_LDAP_PORT: 389 (host port)
+#
+# 4. VOLUME MOUNTS:
+#
+#    ./data/grocy - Persistent data (database, uploads, etc.)
+#    ./config/grocy-config.php - Read-only LDAP config
+#
+#    IMPORTANT: The config.php is mounted read-only to prevent Grocy from
+#    modifying it. Any config changes should be made to the file and the
+#    container restarted.
+#
+# 5. ENVIRONMENT VARIABLES:
+#
+#    TZ - Set to your local timezone (e.g., Europe/London, Asia/Tokyo)
+#    PUID/PGID - User/Group ID for file permissions (default: 1000)
+#
+# 6. PORTS:
+#
+#    9283 - Grocy web interface (change if port conflict)
+#    389 - LDAP (if running standalone outpost)
+#    636 - LDAPS (if running standalone outpost)
+#
+# 7. FIRST LOGIN:
+#
+#    After starting Grocy with LDAP enabled:
+#    - Navigate to http://localhost:9283
+#    - Log in with an Authentik username and password
+#    - If LDAP_USER_AUTO_CREATE is enabled, user will be created automatically
+#    - Check Grocy logs if authentication fails:
+#      docker logs grocy
+#
+# 8. TROUBLESHOOTING:
+#
+#    Test LDAP connectivity from Grocy container:
+#    docker exec -it grocy sh
+#    apk add openldap-clients
+#    ldapsearch -x -H ldap://authentik-ldap:3389 \
+#      -D "cn=grocy-ldap,ou=serviceaccounts,DC=ldap,DC=goauthentik,DC=io" \
+#      -w "your-password" \
+#      -b "DC=ldap,DC=goauthentik,DC=io" \
+#      "(objectClass=*)"
+#
+# =============================================================================
+# ALTERNATIVE: Using with Caddy Forward Auth (OIDC)
+# =============================================================================
+#
+# If you prefer OIDC over LDAP, you can use Caddy with Authentik forward auth:
+#
+# caddy:
+#   image: caddy:latest
+#   container_name: caddy
+#   volumes:
+#     - ./Caddyfile:/etc/caddy/Caddyfile:ro
+#     - caddy_data:/data
+#     - caddy_config:/config
+#   ports:
+#     - "80:80"
+#     - "443:443"
+#   networks:
+#     - grocy-net
+#
+# Example Caddyfile for Authentik forward auth:
+#
+# grocy.yourdomain.com {
+#     forward_auth authentik:9000 {
+#         uri /outpost.goauthentik.io/auth/caddy
+#         copy_headers X-Authentik-Username X-Authentik-Groups X-Authentik-Email
+#     }
+#     reverse_proxy grocy:80
+# }
+#
+# This requires:
+# - Authentik Proxy Provider configured for Grocy
+# - Grocy configured to trust X-Authentik-Username header
+# - Additional Grocy config: Setting('AUTH_CLASS', 'Grocy\Middleware\RemoteUserAuthMiddleware');
+#
+# See README.md for full forward auth setup instructions.
+#
+# =============================================================================

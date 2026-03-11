@@ -1,0 +1,110 @@
+---
+# =============================================================================
+# Grocy LDAP Configuration - Default Variables
+# =============================================================================
+#
+# These are default values. Override in:
+#   - group_vars/all.yml
+#   - host_vars/<hostname>.yml
+#   - playbook vars
+#   - inventory variables
+
+# -----------------------------------------------------------------------------
+# Required Variables (MUST be set in your inventory/playbook)
+# -----------------------------------------------------------------------------
+# authentik_ldap_host: "authentik.yourdomain.com"
+# authentik_ldap_port: 389
+# ldap_bind_dn: "cn=grocy-ldap,ou=serviceaccounts,DC=ldap,DC=goauthentik,DC=io"
+# ldap_bind_pw: "your-service-account-password"
+# grocy_data_dir: "/var/lib/grocy/data"
+# grocy_base_url: "https://grocy.household.local"
+
+# -----------------------------------------------------------------------------
+# Grocy Basic Settings
+# -----------------------------------------------------------------------------
+grocy_culture: "en"
+grocy_currency: "USD"
+grocy_timezone: "UTC"
+grocy_week_start: 1  # 0=Sunday, 1=Monday
+
+# -----------------------------------------------------------------------------
+# Grocy Feature Flags
+# -----------------------------------------------------------------------------
+grocy_feature_stock: true
+grocy_feature_shopping: true
+grocy_feature_recipes: true
+grocy_feature_chores: true
+grocy_feature_tasks: true
+grocy_feature_batteries: true
+grocy_feature_equipment: true
+grocy_feature_calendar: true
+
+# -----------------------------------------------------------------------------
+# LDAP Settings
+# -----------------------------------------------------------------------------
+ldap_tls_mode: "STARTTLS"  # Options: NONE, STARTTLS, SSL
+ldap_auto_create_users: true
+ldap_debug: false
+
+# Optional: LDAP group to role mapping
+# ldap_group_role_mapping:
+#   grocy-admins: admin
+#   grocy-users: user
+
+# -----------------------------------------------------------------------------
+# Session Settings
+# -----------------------------------------------------------------------------
+session_lifetime: 2592000  # 30 days in seconds
+session_cookie_secure: true  # Set to false for HTTP (dev only)
+session_cookie_samesite: "Lax"  # Options: Lax, Strict, None
+
+# -----------------------------------------------------------------------------
+# Database Settings
+# -----------------------------------------------------------------------------
+db_type: "sqlite"
+
+# For MySQL/MariaDB (uncomment and configure if using)
+# db_type: "mysql"
+# db_host: "localhost"
+# db_port: 3306
+# db_name: "grocy"
+# db_user: "grocy"
+# db_password: "grocy-password"
+
+# -----------------------------------------------------------------------------
+# System User/Group
+# -----------------------------------------------------------------------------
+grocy_user: "www-data"
+grocy_group: "www-data"
+
+# For Docker deployments (override in host_vars)
+# grocy_user: "1000"
+# grocy_group: "1000"
+
+# -----------------------------------------------------------------------------
+# Deployment Type
+# -----------------------------------------------------------------------------
+grocy_deployment_type: "native"  # Options: native, docker
+
+# -----------------------------------------------------------------------------
+# Verification Settings (optional tasks)
+# -----------------------------------------------------------------------------
+verify_ldap_connectivity: false  # Test port connectivity
+verify_ldap_bind: false          # Test LDAP bind (requires ldapsearch)
+
+# -----------------------------------------------------------------------------
+# Example Host Variables (set in host_vars/<hostname>.yml)
+# -----------------------------------------------------------------------------
+# ---
+# # Household 1 - Smith Family
+# authentik_ldap_host: "authentik.smith.local"
+# authentik_ldap_port: 389
+# ldap_bind_dn: "cn=grocy-ldap,ou=serviceaccounts,DC=ldap,DC=goauthentik,DC=io"
+# ldap_bind_pw: !vault |
+#   $ANSIBLE_VAULT;1.1;AES256
+#   ...encrypted password...
+# grocy_data_dir: "/opt/grocy/smith-family/data"
+# grocy_base_url: "https://grocy.smith.local"
+# grocy_timezone: "America/New_York"
+# grocy_currency: "USD"
+# grocy_culture: "en"

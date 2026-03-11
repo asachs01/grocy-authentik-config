@@ -1,0 +1,125 @@
+---
+# =============================================================================
+# Grocy LDAP Configuration - Ansible Tasks
+# =============================================================================
+#
+# This tasks file templates the Grocy config.php with LDAP/Authentik settings
+# and ensures the Grocy data directory is properly configured.
+#
+# Required Variables (see defaults/main.yml or group_vars):
+#   - grocy_data_dir: Path to Grocy data directory
+#   - authentik_ldap_host: Authentik LDAP server hostname/IP
+#   - authentik_ldap_port: LDAP port (389 or 636)
+#   - ldap_bind_dn: Service account bind DN
+#   - ldap_bind_pw: Service account password
+#   - grocy_base_url: Grocy base URL (e.g., https://grocy.household.local)
+#   - grocy_timezone: Timezone (e.g., America/New_York)
+#   - grocy_culture: Culture/locale (e.g., en)
+#   - grocy_currency: Currency code (e.g., USD)
+#
+# Optional Variables (with defaults):
+#   - ldap_tls_mode: STARTTLS, SSL, or NONE (default: STARTTLS)
+#   - ldap_auto_create_users: true/false (default: true)
+#   - ldap_debug: true/false (default: false)
+#   - session_lifetime: Session lifetime in seconds (default: 2592000)
+#   - session_cookie_secure: true/false (default: true)
+#   - session_cookie_samesite: Lax/Strict/None (default: Lax)
+#   - grocy_week_start: 0=Sunday, 1=Monday (default: 1)
+#   - grocy_feature_*: Enable/disable Grocy features (default: true)
+#   - db_type: sqlite or mysql (default: sqlite)
+
+- name: Ensure Grocy data directory exists
+  ansible.builtin.file:
+    path: "{{ grocy_data_dir }}"
+    state: directory
+    owner: "{{ grocy_user | default('www-data') }}"
+    group: "{{ grocy_group | default('www-data') }}"
+    mode: '0755'
+  tags:
+    - grocy
+    - grocy-config
+
+- name: Template Grocy config.php with LDAP settings
+  ansible.builtin.template:
+    src: grocy-config.php.j2
+    dest: "{{ grocy_data_dir }}/config.php"
+    owner: "{{ grocy_user | default('www-data') }}"
+    group: "{{ grocy_group | default('www-data') }}"
+    mode: '0640'  # Read-only for web server, writable by owner
+  notify:
+    - restart grocy
+  tags:
+    - grocy
+    - grocy-config
+
+- name: Ensure Grocy database directory has correct permissions
+  ansible.builtin.file:
+    path: "{{ grocy_data_dir }}"
+    state: directory
+    owner: "{{ grocy_user | default('www-data') }}"
+    group: "{{ grocy_group | default('www-data') }}"
+    mode: '0755'
+    recurse: yes
+  tags:
+    - grocy
+    - grocy-permissions
+
+- name: Verify LDAP connectivity to Authentik (optional check)
+  ansible.builtin.wait_for:
+    host: "{{ authentik_ldap_host }}"
+    port: "{{ authentik_ldap_port }}"
+    timeout: 10
+    state: started
+  when: verify_ldap_connectivity | default(false)
+  tags:
+    - grocy
+    - grocy-verify
+
+- name: Test LDAP bind (requires ldapsearch)
+  ansible.builtin.command:
+    cmd: >
+      ldapsearch -x
+      -H ldap://{{ authentik_ldap_host }}:{{ authentik_ldap_port }}
+      -D "{{ ldap_bind_dn }}"
+      -w "{{ ldap_bind_pw }}"
+      -b "DC=ldap,DC=goauthentik,DC=io"
+      -s base
+      "(objectClass=*)"
+  register: ldap_bind_test
+  changed_when: false
+  failed_when: ldap_bind_test.rc != 0
+  when: verify_ldap_bind | default(false)
+  tags:
+    - grocy
+    - grocy-verify
+    - never  # Only run when explicitly tagged
+
+- name: Display LDAP configuration summary
+  ansible.builtin.debug:
+    msg:
+      - "Grocy LDAP Configuration:"
+      - "  LDAP Server: {{ authentik_ldap_host }}:{{ authentik_ldap_port }}"
+      - "  Bind DN: {{ ldap_bind_dn }}"
+      - "  TLS Mode: {{ ldap_tls_mode | default('STARTTLS') }}"
+      - "  Auto-create users: {{ ldap_auto_create_users | default(true) }}"
+      - "  Config file: {{ grocy_data_dir }}/config.php"
+  tags:
+    - grocy
+    - grocy-config
+
+# =============================================================================
+# Handlers (optional - include in handlers/main.yml)
+# =============================================================================
+# - name: restart grocy
+#   ansible.builtin.systemd:
+#     name: grocy
+#     state: restarted
+#   when: ansible_service_mgr == "systemd"
+#
+# # For Docker deployments:
+# - name: restart grocy
+#   community.docker.docker_container:
+#     name: grocy
+#     state: started
+#     restart: yes
+#   when: grocy_deployment_type == "docker"
